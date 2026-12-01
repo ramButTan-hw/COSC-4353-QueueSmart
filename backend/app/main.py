@@ -7,7 +7,7 @@ from starlette.exceptions import HTTPException as StarletteHTTPException
 
 from app import config, database, queue_activity, queue_database
 from app.errors import ApiError, api_error_handler, http_error_handler, validation_error_handler
-from app.routers import auth, notifications, history, profile, queues, services
+from app.routers import auth, notifications, history, profile, queues, reports, services
 from app.ui import mount_ui
 
 
@@ -26,6 +26,7 @@ def create_app() -> FastAPI:
         allow_origins=config.CORS_ORIGINS,
         allow_methods=["*"],
         allow_headers=["Authorization", "Content-Type"],
+        expose_headers=["Content-Disposition"],  # lets the admin Reports page name downloaded files
     )
     app.add_exception_handler(ApiError, api_error_handler)
     app.add_exception_handler(RequestValidationError, validation_error_handler)
@@ -36,6 +37,7 @@ def create_app() -> FastAPI:
     app.include_router(history.router)
     app.include_router(services.router)
     app.include_router(queues.router)
+    app.include_router(reports.router)
 
     @app.get("/health", tags=["meta"])
     def health():
