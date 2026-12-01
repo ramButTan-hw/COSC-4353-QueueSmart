@@ -38,6 +38,23 @@ Adding a table:
 | Student | student@uh.edu | Password1 |
 | Staff | admin@uh.edu | Password1 |
 
+## Reports (administrators)
+
+Log in as staff and open **Reports** in the admin sidebar (`admin.html#reports`). Pick a report, optionally filter it, then **Generate report** to preview it or **Download CSV** / **Download PDF**.
+
+| Report | Contents |
+| --- | --- |
+| Queue usage statistics | Visits, users served, average and longest wait, and served-of-finished rate, overall and per service |
+| User participation history | One row per visit: user, email, service, joined and completed time (UTC), outcome, wait |
+| Users and queue activity | One row per student: visits, served, left, removed, waiting, average wait, last joined |
+| Service details and queue activity | Each service's duration, priority, queue status, people waiting now, and visit outcomes |
+
+Filters: joined-from and joined-to dates (UTC, inclusive), service, and (participation report only) outcome. Wait time is the minutes from joining to being served, so only served visits have one. Services deleted since a visit still appear in reports under the name they had.
+
+API (staff only; students get 403): `GET /api/reports` lists the reports, and `GET /api/reports/{statistics|participation|users|services}?from=YYYY-MM-DD&to=YYYY-MM-DD&service_id=1&outcome=Served&format=json|csv|pdf`. CSV opens in Excel (UTF-8) and neutralises cells that start with `=`, `+`, `-` or `@`. The PDF is generated with the standard library, so there is no new dependency.
+
+Code: `backend/app/routers/reports.py` (endpoint), `backend/app/reports/` (`data.py` queries, `builders.py` statistics, `exporters.py` CSV and PDF), `js/reports.js` (the Reports tab).
+
 ## Tests
 
 With Node.js 22+ installed, run from the repository root after setup:
