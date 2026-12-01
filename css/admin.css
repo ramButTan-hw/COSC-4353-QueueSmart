@@ -4,3 +4,15 @@
 .header-actions .qs-bell {
   padding: 0;
 }
+
+/* Reports tab (js/reports.js) */
+.report-panel { margin-bottom: 24px; }
+.report-filters { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 0 20px; padding: 4px 24px 24px; align-items: end; }
+.report-field.wide { grid-column: 1 / -1; }
+.report-field[hidden] { display: none; }
+.report-actions { grid-column: 1 / -1; display: flex; flex-wrap: wrap; gap: 10px; margin-top: 24px; }
+.report-stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 16px; margin-bottom: 24px; }
+.report-stats .stat { padding: 18px 20px; }
+.report-stats .stat strong { font-size: 28px; }
+.report-note { padding: 14px 24px; border-top: 1px solid #edf0f6; }
+#report-output td { white-space: nowrap; }
