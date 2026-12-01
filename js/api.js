@@ -8,6 +8,7 @@
  *   Api.register(name, email, pw)     POST /auth/register; returns the new user (no login)
  *   Api.me()                          GET /auth/me
  *   Api.get/post/patch/del(path, body) any other endpoint; sends the token automatically
+ *   Api.download(path)                GET a file (CSV, PDF...); resolves to { blob, filename }
  *   Api.homeFor(user)                 page to open after login ('admin.html' or 'user-dashboard.html')
  *   Api.updateUser(user)              refresh the stored user (after GET /auth/me), keeping the token
  *   Api.logout()                      forget the token and session
@@ -80,6 +81,12 @@
       throw new ApiError(0, 'network', 'Cannot reach the server. Is the backend running?');
     }
 
+    if (res.ok && opts.binary) {
+      var disposition = (res.headers && res.headers.get('Content-Disposition')) || '';
+      var named = /filename="?([^";]+)"?/.exec(disposition);
+      return { blob: await res.blob(), filename: named ? named[1] : 'download' };
+    }
+
     var text = await res.text();
     var data = null;
     if (text) { try { data = JSON.parse(text); } catch (e) { data = null; } }
@@ -118,6 +125,7 @@
     post: function (path, body) { return request('POST', path, { body: body }); },
     patch: function (path, body) { return request('PATCH', path, { body: body }); },
     del: function (path) { return request('DELETE', path); },
+    download: function (path) { return request('GET', path, { binary: true }); },
     homeFor: homeFor,
     updateUser: updateUser,
     logout: logout,

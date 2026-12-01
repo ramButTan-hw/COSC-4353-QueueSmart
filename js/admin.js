@@ -22,9 +22,10 @@
     if (shown) form.reportValidity(); else feedback((error && error.message) || 'Something went wrong.');
   }
   function render() {
-    const view = ['dashboard','services','queues'].includes(location.hash.slice(1)) ? location.hash.slice(1) : 'dashboard';
+    const view = ['dashboard','services','queues','reports'].includes(location.hash.slice(1)) ? location.hash.slice(1) : 'dashboard';
     document.querySelectorAll('nav a').forEach(a => { const active = a.hash === '#' + view; a.classList.toggle('active', active); if (active) a.setAttribute('aria-current','page'); else a.removeAttribute('aria-current'); });
     if (view === 'queues') { renderQueue(); return; }
+    if (view === 'reports') { ReportsView.mount(main, services, feedback); return; }
     const overview = view === 'dashboard';
     main.innerHTML = `<div class="page-heading"><div><h1>${overview ? 'Admin dashboard' : 'Service management'}</h1><p class="muted">${overview ? 'Your help desk at a glance.' : 'Manage the support your help desk provides.'}</p></div><button class="primary" data-action="create">+ Create service</button></div>
       ${overview ? `<div class="stats"><div class="stat"><span>Total services</span><strong>${services.length}</strong></div><div class="stat"><span>Students waiting</span><strong>${services.reduce((n,s)=>n+s.queue.length,0)}</strong></div><div class="stat"><span>Open queues</span><strong>${services.filter(s=>s.open).length}</strong></div></div>` : ''}
@@ -49,7 +50,7 @@
     form.querySelectorAll('input,textarea,select').forEach(el=>el.setCustomValidity(''));
     dialog.showModal(); document.getElementById('service-name').focus();
   }
-  window.addEventListener('queue-change',()=>{services=QueueStore.read().services;render();});
+  window.addEventListener('queue-change',()=>{services=QueueStore.read().services;if(location.hash.slice(1)!=='reports')render();}); // the Reports tab keeps its filters and output
   main.addEventListener('change',e=>{if(e.target.id==='queue-service'){selected=Number(e.target.value);render();}});
   main.addEventListener('click',async e=>{
     const button=e.target.closest('button[data-action]');if(!button||button.disabled)return;
