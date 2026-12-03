@@ -7,7 +7,7 @@ from starlette.exceptions import HTTPException as StarletteHTTPException
 
 from app import config, database, queue_activity, queue_database
 from app.errors import ApiError, api_error_handler, http_error_handler, validation_error_handler
-from app.routers import auth, notifications, history, profile, queues, reports, services
+from app.routers import auth, notifications, history, profile, queues, reports, services, assistant
 from app.ui import mount_ui
 
 
@@ -38,6 +38,7 @@ def create_app() -> FastAPI:
     app.include_router(services.router)
     app.include_router(queues.router)
     app.include_router(reports.router)
+    app.include_router(assistant.router)
 
     @app.get("/health", tags=["meta"])
     def health():
