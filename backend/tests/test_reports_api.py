@@ -267,3 +267,52 @@ def test_unknown_export_format_is_rejected(client, staff_headers):
 
 def test_students_cannot_download_even_with_a_valid_format(client, student_headers, seeded):
     assert client.get("/api/reports/participation?format=csv", headers=student_headers).status_code == 403
+
+
+# ---------------------------------------------------------------- time zones
+
+def test_times_and_date_filters_use_the_requested_time_zone(client, staff_headers, seeded):
+    # 03:00 UTC on 2 March is 21:00 on 1 March in Houston (CST, UTC-6).
+    add_visit(seeded["alex"], seeded["advising"], "Academic Advising", ms(3, 2, 3), "Served", 5)
+    day = {"from": "2026-03-01", "to": "2026-03-01"}
+    local = get(client, staff_headers, "participation", tz="America/Chicago", **day).json()
+    assert local["timezone"] == "America/Chicago"
+    assert [row["joined"] for row in local["rows"]] == ["2026-03-01 21:00:00", "2026-03-01 03:00:00"]
+    assert [c["label"] for c in local["columns"]][3:5] == ["Joined (America/Chicago)", "Completed (America/Chicago)"]
+    utc = get(client, staff_headers, "participation", tz="UTC", **day).json()
+    assert [row["joined"] for row in utc["rows"]] == ["2026-03-01 09:00:00"]
+    assert utc["columns"][3]["label"] == "Joined (UTC)"
+
+
+def test_without_tz_the_configured_default_zone_is_used(client, staff_headers, seeded, monkeypatch):
+    assert get(client, staff_headers, "users").json()["timezone"] == "America/Chicago"
+    from app import config
+    monkeypatch.setattr(config, "REPORT_TIMEZONE", "Asia/Tokyo")
+    report = get(client, staff_headers, "participation", service_id=seeded["advising"]).json()
+    assert report["timezone"] == "Asia/Tokyo" and report["rows"][-1]["joined"] == "2026-03-01 18:00:00"
+
+
+def test_unknown_time_zone_is_rejected(client, staff_headers):
+    for zone in ("Mars/Olympus_Mons", "../../etc/passwd", ""):
+        response = get(client, staff_headers, "statistics", tz=zone)
+        assert response.status_code == 422, zone
+        assert "tz" in response.json()["error"]["fields"]
+
+
+def test_a_daylight_saving_day_is_covered_from_midnight_to_midnight(client, staff_headers, seeded):
+    from app.reports import timezones
+    from zoneinfo import ZoneInfo
+    start, end = timezones.day_range("2026-03-08", "2026-03-08", ZoneInfo("America/Chicago"))
+    assert end - start == 23 * 3_600_000  # clocks spring forward that night
+    add_visit(seeded["blair"], seeded["printing"], "Printing", ms(3, 9, 4, 59), "Served", 1)   # 23:59 CDT 3/8
+    add_visit(seeded["blair"], seeded["printing"], "Printing", ms(3, 9, 5, 0), "Served", 1)    # 00:00 CDT 3/9
+    rows = get(client, staff_headers, "participation", tz="America/Chicago",
+               **{"from": "2026-03-08", "to": "2026-03-08"}).json()["rows"]
+    assert [row["joined"] for row in rows] == ["2026-03-08 23:59:00"]
+
+
+def test_exports_name_the_time_zone(client, staff_headers, seeded):
+    table = parse_csv(get(client, staff_headers, "participation", format="csv", tz="America/Chicago"))
+    assert table[0][3] == "Joined (America/Chicago)"
+    pdf = get(client, staff_headers, "statistics", format="pdf", tz="America/Chicago").content
+    assert b"America/Chicago" in pdf

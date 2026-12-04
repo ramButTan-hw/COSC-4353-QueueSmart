@@ -1,13 +1,15 @@
 """Report builders: plain dicts in, plain dicts out. Nothing here touches the database or the web framework,
 so every rule can be unit tested directly.
 
-Inputs (all timestamps are UTC Unix milliseconds, the same unit the history table uses):
+Inputs (all timestamps are UTC Unix milliseconds, the same unit the history table uses). Each builder takes a
+time zone (a ZoneInfo, default UTC) and prints every time in it; the zone's name is in the report and in the
+labels of time columns, so a CSV still says which zone its times are in:
   visit    {"id", "user_id", "service_id", "service_name", "joined_at", "completed_at", "outcome"}
   user     {"id", "name", "email", "role"}
   service  {"id", "name", "description", "duration", "priority", "open"}
 
 Every builder returns the same shape, which the JSON API, the CSV export and the PDF export all share:
-  {"kind", "title", "generated_at", "filters", "summary": [{"label", "value"}],
+  {"kind", "title", "generated_at", "timezone", "filters", "summary": [{"label", "value"}],
    "columns": [{"key", "label"}], "rows": [{key: value}]}
 
 Wait time is how long a visit waited before being served, in minutes (completed_at - joined_at). Only
@@ -41,10 +43,15 @@ KINDS = {
 }
 
 
-def format_time(milliseconds):
+def zone_name(zone):
+    """'America/Chicago' for a ZoneInfo, 'UTC' for datetime.timezone.utc."""
+    return getattr(zone, "key", None) or "UTC"
+
+
+def format_time(milliseconds, zone=timezone.utc):
     if milliseconds is None:
         return None
-    return datetime.fromtimestamp(milliseconds / 1000, timezone.utc).strftime("%Y-%m-%d %H:%M:%S")
+    return datetime.fromtimestamp(milliseconds / 1000, zone).strftime("%Y-%m-%d %H:%M:%S")
 
 
 def wait_minutes(visit):
@@ -86,9 +93,9 @@ def _summary(*pairs):
     return [{"label": label, "value": value} for label, value in pairs]
 
 
-def _report(kind, generated_at, filters, summary, columns, rows):
-    return {"kind": kind, "title": KINDS[kind]["title"], "generated_at": format_time(generated_at),
-            "filters": filters, "summary": summary, "columns": columns, "rows": rows}
+def _report(kind, generated_at, zone, filters, summary, columns, rows):
+    return {"kind": kind, "title": KINDS[kind]["title"], "generated_at": format_time(generated_at, zone),
+            "timezone": zone_name(zone), "filters": filters, "summary": summary, "columns": columns, "rows": rows}
 
 
 def _by(visits, key):
@@ -98,7 +105,7 @@ def _by(visits, key):
     return groups
 
 
-def statistics_report(services, visits, filters, generated_at):
+def statistics_report(services, visits, filters, generated_at, zone=timezone.utc):
     """Overall usage plus one row per service (services with no visits show zeros)."""
     totals = summarize(visits)
     grouped = _by(visits, "service_id")
@@ -124,10 +131,10 @@ def statistics_report(services, visits, filters, generated_at):
                        ("Visits served", totals["served"]), ("Average wait (min)", totals["avg_wait"]),
                        ("Longest wait (min)", totals["longest_wait"]),
                        ("Served of finished (%)", totals["service_rate"]))
-    return _report("statistics", generated_at, filters, summary, columns, rows)
+    return _report("statistics", generated_at, zone, filters, summary, columns, rows)
 
 
-def participation_report(users, visits, filters, generated_at):
+def participation_report(users, visits, filters, generated_at, zone=timezone.utc):
     """One row per visit, in the order given (the data layer sends newest first)."""
     people = {u["id"]: u for u in users}
     rows = []
@@ -135,20 +142,21 @@ def participation_report(users, visits, filters, generated_at):
         person = people.get(visit["user_id"], {})
         wait = wait_minutes(visit)
         rows.append({"user": person.get("name", "Unknown user"), "email": person.get("email"),
-                     "service": visit["service_name"], "joined": format_time(visit["joined_at"]),
-                     "completed": format_time(visit["completed_at"]), "outcome": visit["outcome"],
+                     "service": visit["service_name"], "joined": format_time(visit["joined_at"], zone),
+                     "completed": format_time(visit["completed_at"], zone), "outcome": visit["outcome"],
                      "wait": None if wait is None else round(wait, 1)})
     columns = [_column("user", "User"), _column("email", "Email"), _column("service", "Service"),
-               _column("joined", "Joined (UTC)"), _column("completed", "Completed (UTC)"),
+               _column("joined", f"Joined ({zone_name(zone)})"),
+               _column("completed", f"Completed ({zone_name(zone)})"),
                _column("outcome", "Outcome"), _column("wait", "Wait (min)")]
     totals = summarize(visits)
     summary = _summary(("Visits listed", totals["visits"]), ("Served", totals["served"]),
                        ("Left queue", totals["left"]), ("Removed", totals["removed"]),
                        ("Still waiting", totals["waiting"]), ("Average wait (min)", totals["avg_wait"]))
-    return _report("participation", generated_at, filters, summary, columns, rows)
+    return _report("participation", generated_at, zone, filters, summary, columns, rows)
 
 
-def users_report(users, visits, include_idle, filters, generated_at):
+def users_report(users, visits, include_idle, filters, generated_at, zone=timezone.utc):
     """One row per student. include_idle adds students with no visits (used when no filter is applied)."""
     grouped = _by(visits, "user_id")
     rows = []
@@ -160,17 +168,17 @@ def users_report(users, visits, include_idle, filters, generated_at):
         rows.append({"user": person["name"], "email": person["email"], "role": person["role"],
                      "visits": stats["visits"], "served": stats["served"], "left": stats["left"],
                      "removed": stats["removed"], "waiting": stats["waiting"], "avg_wait": stats["avg_wait"],
-                     "last_visit": format_time(max((v["joined_at"] for v in mine), default=None))})
+                     "last_visit": format_time(max((v["joined_at"] for v in mine), default=None), zone)})
     columns = [_column("user", "User"), _column("email", "Email"), _column("role", "Role"),
                _column("visits", "Visits"), _column("served", "Served"), _column("left", "Left queue"),
                _column("removed", "Removed"), _column("waiting", "Waiting"),
-               _column("avg_wait", "Avg wait (min)"), _column("last_visit", "Last joined (UTC)")]
+               _column("avg_wait", "Avg wait (min)"), _column("last_visit", f"Last joined ({zone_name(zone)})")]
     summary = _summary(("Users listed", len(rows)), ("Users with visits", sum(1 for r in rows if r["visits"])),
                        ("Total visits", sum(r["visits"] for r in rows)))
-    return _report("users", generated_at, filters, summary, columns, rows)
+    return _report("users", generated_at, zone, filters, summary, columns, rows)
 
 
-def services_report(services, visits, waiting_now, filters, generated_at):
+def services_report(services, visits, waiting_now, filters, generated_at, zone=timezone.utc):
     """Each service's settings and queue status, plus its visit outcomes. waiting_now maps service id to the
     number of people in the live queue."""
     grouped = _by(visits, "service_id")
@@ -201,4 +209,4 @@ def services_report(services, visits, waiting_now, filters, generated_at):
                        ("Open queues", sum(1 for r in rows if r["status"] == "Open")),
                        ("Waiting now", sum(r["waiting_now"] for r in rows)),
                        ("Visits in range", sum(r["visits"] for r in rows)))
-    return _report("services", generated_at, filters, summary, columns, rows)
+    return _report("services", generated_at, zone, filters, summary, columns, rows)

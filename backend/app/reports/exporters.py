@@ -145,7 +145,8 @@ def _table(pages, headers, rows, widths):
 def to_pdf(report) -> bytes:
     pages = _Pages()
     pages.line(HELVETICA_BOLD, 16, report["title"], 18, 2)
-    pages.line(HELVETICA, 8, f"Generated {report['generated_at']} UTC  |  QueueSmart", 11)
+    pages.line(HELVETICA, 8, f"Generated {report['generated_at']} {report.get('timezone', 'UTC')}  |  "
+                             "QueueSmart", 11)
     pages.line(HELVETICA, 8, describe_filters(report["filters"]), 11, 6)
     for item in report["summary"]:
         pages.line(HELVETICA, 9, f"{item['label']}: {cell_text(item['value'], '-')}", 12)

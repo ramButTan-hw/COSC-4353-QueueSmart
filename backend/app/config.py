@@ -26,6 +26,10 @@ CORS_ORIGINS = [
     if o.strip()
 ]
 
+# Time zone reports use when the request does not name one (the Reports page sends the browser's own zone).
+# An IANA name such as America/Chicago; the tzdata package supplies the zone rules on every platform.
+REPORT_TIMEZONE = os.environ.get("REPORT_TIMEZONE", "America/Chicago")
+
 ROLE_STUDENT = "student"
 ROLE_STAFF = "staff"
 ROLES = (ROLE_STUDENT, ROLE_STAFF)

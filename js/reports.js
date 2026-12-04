@@ -13,9 +13,13 @@
   const PREVIEW_ROWS = 200;
   const escape = value => String(value).replace(/[&<>"']/g, char => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[char]));
   const cell = value => value === null || value === undefined || value === '' ? '–' : escape(value);
+  // The viewer's own time zone (e.g. America/Chicago): report dates and times use it. Empty lets the server choose.
+  function timeZone() {
+    try { return Intl.DateTimeFormat().resolvedOptions().timeZone || ''; } catch (e) { return ''; }
+  }
 
   function mount(main, services, feedback) {
-    main.innerHTML = `<div class="page-heading"><div><h1>Reports</h1><p class="muted">Generate on-screen reports and download them as CSV or PDF.</p></div></div>
+    main.innerHTML = `<div class="page-heading"><div><h1>Reports</h1><p class="muted">Generate on-screen reports and download them as CSV or PDF. Dates and times are in your time zone${timeZone() ? ' (' + escape(timeZone()) + ')' : ''}.</p></div></div>
       <section class="panel report-panel"><form id="report-form" class="report-filters" novalidate>
         <div class="report-field wide"><label for="report-kind">Report</label><select id="report-kind">${KINDS.map(k => `<option value="${k[0]}">${escape(k[1])}</option>`).join('')}</select><small id="report-hint">${escape(KINDS[0][2])}</small></div>
         <div class="report-field"><label for="report-from">Joined from</label><input id="report-from" type="date"></div>
@@ -42,6 +46,8 @@
       if (to.value) params.set('to', to.value);
       if (service.value) params.set('service_id', service.value);
       if (kind.value === 'participation' && outcome.value) params.set('outcome', outcome.value);
+      const zone = timeZone();
+      if (zone) params.set('tz', zone);
       Object.keys(extra || {}).forEach(key => params.set(key, extra[key]));
       const text = params.toString();
       return '/api/reports/' + encodeURIComponent(kind.value) + (text ? '?' + text : '');
@@ -64,7 +70,7 @@
     function show(report) {
       const shown = report.rows.slice(0, PREVIEW_ROWS);
       output.innerHTML = `<div class="report-stats">${report.summary.map(item => `<div class="stat"><span>${escape(item.label)}</span><strong>${cell(item.value)}</strong></div>`).join('')}</div>
-        <section class="panel"><div class="panel-title"><div><h2>${escape(report.title)}</h2><p class="muted">${escape(filterText(report.filters))} · generated ${escape(report.generated_at)} UTC</p></div><span class="muted">${report.rows.length} ${report.rows.length === 1 ? 'row' : 'rows'}</span></div>
+        <section class="panel"><div class="panel-title"><div><h2>${escape(report.title)}</h2><p class="muted">${escape(filterText(report.filters))} · generated ${escape(report.generated_at)} ${escape(report.timezone || 'UTC')}</p></div><span class="muted">${report.rows.length} ${report.rows.length === 1 ? 'row' : 'rows'}</span></div>
         ${shown.length ? `<div class="table-scroll"><table><thead><tr>${report.columns.map(c => `<th scope="col">${escape(c.label)}</th>`).join('')}</tr></thead><tbody>${shown.map(row => `<tr>${report.columns.map(c => `<td>${cell(row[c.key])}</td>`).join('')}</tr>`).join('')}</tbody></table></div>` : '<div class="empty">No records match these filters.</div>'}
         ${report.rows.length > shown.length ? `<p class="muted report-note">Showing the first ${PREVIEW_ROWS} of ${report.rows.length} rows. Download the CSV or PDF for the full report.</p>` : ''}</section>`;
     }

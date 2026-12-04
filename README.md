@@ -45,15 +45,17 @@ Log in as staff and open **Reports** in the admin sidebar (`admin.html#reports`)
 | Report | Contents |
 | --- | --- |
 | Queue usage statistics | Visits, users served, average and longest wait, and served-of-finished rate, overall and per service |
-| User participation history | One row per visit: user, email, service, joined and completed time (UTC), outcome, wait |
+| User participation history | One row per visit: user, email, service, joined and completed time (local), outcome, wait |
 | Users and queue activity | One row per student: visits, served, left, removed, waiting, average wait, last joined |
 | Service details and queue activity | Each service's duration, priority, queue status, people waiting now, and visit outcomes |
 
-Filters: joined-from and joined-to dates (UTC, inclusive), service, and (participation report only) outcome. Wait time is the minutes from joining to being served, so only served visits have one. Services deleted since a visit still appear in reports under the name they had.
+Dates and times are in the viewer's own time zone: the Reports page sends the browser's zone (for example `America/Chicago`), time columns are labelled with it (such as "Joined (America/Chicago)"), and a day runs from local midnight to midnight, daylight saving included. API callers can pass `tz=` themselves; without it the server uses `REPORT_TIMEZONE` (default `America/Chicago`). Times are still stored in UTC.
 
-API (staff only; students get 403): `GET /api/reports` lists the reports, and `GET /api/reports/{statistics|participation|users|services}?from=YYYY-MM-DD&to=YYYY-MM-DD&service_id=1&outcome=Served&format=json|csv|pdf`. CSV opens in Excel (UTF-8) and neutralises cells that start with `=`, `+`, `-` or `@`. The PDF is generated with the standard library, so there is no new dependency.
+Filters: joined-from and joined-to dates (local days, inclusive), service, and (participation report only) outcome. Wait time is the minutes from joining to being served, so only served visits have one. Services deleted since a visit still appear in reports under the name they had.
 
-Code: `backend/app/routers/reports.py` (endpoint), `backend/app/reports/` (`data.py` queries, `builders.py` statistics, `exporters.py` CSV and PDF), `js/reports.js` (the Reports tab).
+API (staff only; students get 403): `GET /api/reports` lists the reports, and `GET /api/reports/{statistics|participation|users|services}?from=YYYY-MM-DD&to=YYYY-MM-DD&service_id=1&outcome=Served&tz=America/Chicago&format=json|csv|pdf`. CSV opens in Excel (UTF-8) and neutralises cells that start with `=`, `+`, `-` or `@`. The PDF is generated with the standard library, so there is no new dependency.
+
+Code: `backend/app/routers/reports.py` (endpoint), `backend/app/reports/` (`data.py` queries, `builders.py` statistics, `timezones.py` local days, `exporters.py` CSV and PDF), `js/reports.js` (the Reports tab).
 
 ## Tests
 
