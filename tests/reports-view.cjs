@@ -15,7 +15,7 @@ function element() {
     setCustomValidity(message) { this.validity = message; }, reportValidity() { return !this.validity; } };
 }
 
-function setup({ get, download } = {}) {
+function setup({ get, download, zone = 'America/Chicago' } = {}) {
   const elements = new Map(), calls = { get: [], download: [] }, messages = [], clicks = [], revoked = [];
   const main = {
     set innerHTML(html) { elements.clear(); for (const m of html.matchAll(/\bid="([^"]+)"/g)) elements.set(m[1], element()); },
@@ -23,6 +23,8 @@ function setup({ get, download } = {}) {
   };
   const ctx = {
     console, URLSearchParams, setTimeout: fn => revoked.push(fn),
+    // The viewer's time zone, fixed so results do not depend on the machine running the tests.
+    Intl: { DateTimeFormat: () => ({ resolvedOptions: () => { if (zone instanceof Error) throw zone; return { timeZone: zone }; } }) },
     URL: { createObjectURL: blob => 'blob:' + blob.name, revokeObjectURL() {} },
     document: { body: { appendChild() {} }, createElement: () => ({ click() { clicks.push(this); }, remove() {} }) },
     Api: {
@@ -41,14 +43,14 @@ function setup({ get, download } = {}) {
 test('generating with no filters asks for the selected report only', async () => {
   const t = setup();
   await t.submit(); await t.tick();
-  assert.deepEqual(t.calls.get, ['/api/reports/statistics']);
+  assert.deepEqual(t.calls.get, ['/api/reports/statistics?tz=America%2FChicago']);
 });
 
 test('date range and service become query parameters', async () => {
   const t = setup();
   t.el('report-from').value = '2026-03-01'; t.el('report-to').value = '2026-03-31'; t.el('report-service').value = '2';
   await t.submit(); await t.tick();
-  assert.deepEqual(t.calls.get, ['/api/reports/statistics?from=2026-03-01&to=2026-03-31&service_id=2']);
+  assert.deepEqual(t.calls.get, ['/api/reports/statistics?from=2026-03-01&to=2026-03-31&service_id=2&tz=America%2FChicago']);
 });
 
 test('the outcome filter is only sent for the participation report', async () => {
@@ -59,7 +61,7 @@ test('the outcome filter is only sent for the participation report', async () =>
   await t.el('report-kind').fire('change');
   assert.equal(t.el('report-outcome-field').hidden, false);
   await t.submit(); await t.tick();
-  assert.deepEqual(t.calls.get, ['/api/reports/statistics', '/api/reports/participation?outcome=Left+queue']);
+  assert.deepEqual(t.calls.get, ['/api/reports/statistics?tz=America%2FChicago', '/api/reports/participation?outcome=Left+queue&tz=America%2FChicago']);
   t.el('report-kind').value = 'users';
   await t.el('report-kind').fire('change');
   assert.equal(t.el('report-outcome-field').hidden, true);
@@ -106,7 +108,7 @@ test('download buttons request the file with the same filters and save it under 
   const t = setup({ download: () => ({ blob: { name: 'data' }, filename: 'queuesmart-users-20260301.pdf' }) });
   t.el('report-kind').value = 'users'; t.el('report-service').value = '5';
   await t.el('report-pdf').fire('click'); await t.tick();
-  assert.deepEqual(t.calls.download, ['/api/reports/users?service_id=5&format=pdf']);
+  assert.deepEqual(t.calls.download, ['/api/reports/users?service_id=5&tz=America%2FChicago&format=pdf']);
   assert.equal(t.clicks.length, 1);
   assert.equal(t.clicks[0].download, 'queuesmart-users-20260301.pdf');
   assert.equal(t.clicks[0].href, 'blob:data');
@@ -124,4 +126,20 @@ test('server errors are shown and the buttons are usable again', async () => {
   await t.submit(); await t.tick();
   assert.deepEqual(t.messages, ['Staff access is required.']);
   for (const id of ['report-generate', 'report-csv', 'report-pdf']) assert.equal(t.el(id).disabled, false);
+});
+
+test('requests carry the viewer\'s time zone, and the page and preview name it', async () => {
+  const t = setup({ get: () => ({ title: 'T', generated_at: '2026-03-01 21:00:00', timezone: 'America/Chicago',
+    filters: {}, summary: [], columns: [], rows: [] }) });
+  await t.submit(); await t.tick();
+  assert.ok(t.html().includes('generated 2026-03-01 21:00:00 America/Chicago'));
+});
+
+test('without a usable browser time zone no tz is sent and the server default applies', async () => {
+  for (const zone of ['', new Error('no Intl')]) {
+    const t = setup({ zone });
+    await t.submit(); await t.tick();
+    assert.deepEqual(t.calls.get, ['/api/reports/statistics']);
+    assert.ok(t.html().includes('generated now UTC'), 'falls back to UTC when the report names no zone');
+  }
 });
